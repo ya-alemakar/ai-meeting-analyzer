@@ -131,6 +131,10 @@ export async function downloadCloudVideo(link, maxBytes) {
       }
       if (/text\/(html|xml)|application\/(json|xhtml\+xml)/i.test(response.headers.get('content-type') || '')) {
         await response.body?.cancel();
+        if (['vk.ru', 'www.vk.ru', 'm.vk.ru', 'vk.com', 'www.vk.com', 'm.vk.com'].includes(original.hostname) &&
+            /^\/audio(?:-?\d|\/|$)/.test(original.pathname)) {
+          throw new VideoError('VK вернул страницу вместо аудиофайла. Получить запись по этой ссылке без входа в VK не удалось. Загрузите доступный вам MP3 с компьютера через «Выбрать запись» или укажите прямую ссылку на файл.');
+        }
         throw new VideoError('Сайт вернул страницу вместо записи. Скопируйте прямую ссылку на скачивание медиафайла.');
       }
       let file;

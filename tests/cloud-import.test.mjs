@@ -143,3 +143,18 @@ test('ZvukiPro: не подставляет чужой id, внешний сер
     t.mock.restoreAll();
   }
 });
+
+test('Ссылка страницы VK объясняет отсутствие доступного аудиофайла', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++calls === 1) return new Response(null, { status: 302, headers: { Location: 'https://m.vk.ru/audio' } });
+    return new Response('<html><title>VK</title>Войти</html>', { headers: { 'content-type': 'text/html' } });
+  });
+  await assert.rejects(() => downloadCloudVideo('https://vk.ru/audio1026212_456240091_07ca7339a5319ab55d', 10_000_000), /без входа в VK не удалось/);
+  assert.equal(calls, 2);
+});
+
+test('Прямая ссылка на MP3 с домена VK остаётся доступна', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'audio/mpeg' } }));
+  assert.equal((await downloadCloudVideo('https://vk.ru/audio-test.mp3', 100)).extension, '.mp3');
+});
