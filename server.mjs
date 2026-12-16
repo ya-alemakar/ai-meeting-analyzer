@@ -46,9 +46,9 @@ async function receive(req, res) {
   } catch {
     return send(res, 400, { error: 'Не удалось прочитать имя файла.' });
   }
-  const extension = name.match(/\.(mp3|mp4|webm)$/i)?.[0].toLowerCase();
+  const extension = name.match(/\.(mp3|m4a|mp4|webm)$/i)?.[0].toLowerCase();
   if (!extension || name.length > 255 || /[\\/\x00-\x1f]/.test(name)) {
-    return send(res, 400, { error: 'Выберите файл в формате MP3, MP4 или WebM.' });
+    return send(res, 400, { error: 'Выберите файл в формате MP3, M4A, MP4 или WebM.' });
   }
   const length = Number(req.headers['content-length']);
   if (!Number.isSafeInteger(length) || length <= 0 || length > MAX_VIDEO_BYTES) {

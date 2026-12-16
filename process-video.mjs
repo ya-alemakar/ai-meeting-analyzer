@@ -137,7 +137,7 @@ async function summarize(key, transcript, signal) {
   }
 }
 
-// Принимает MP3, MP4 или WebM, в том числе предварительно скачанный из облака.
+// Принимает MP3, M4A, MP4 или WebM, в том числе предварительно скачанный из облака.
 // Вызывающий код управляет исходным файлом, а функция удаляет временное аудио.
 export async function processVideo(videoPath, {
   onTranscript = async () => {},
@@ -159,8 +159,11 @@ export async function processVideo(videoPath, {
   const isMp3 = containers.includes('mp3');
   const isVideo = (containers.includes('mp4') || containers.includes('webm')) &&
     streams.some(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
-  if (!isMp3 && !isVideo) {
-    throw new VideoError('Выберите запись в формате MP3, MP4 или WebM.');
+  const isM4a = containers.includes('mp4') &&
+    streams.some(stream => stream.codec_type === 'audio') &&
+    !streams.some(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
+  if (!isMp3 && !isM4a && !isVideo) {
+    throw new VideoError('Выберите запись в формате MP3, M4A, MP4 или WebM.');
   }
   const duration = await getDuration(format, videoPath, ffprobe, signal);
   if (!Number.isFinite(duration) || duration <= 0 || duration > 600) {

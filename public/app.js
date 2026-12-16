@@ -218,7 +218,7 @@ function setFeedback(message = '', isError = false) {
 async function upload(file) {
   if (choose.disabled || clearing) return;
   if (!file) return setFeedback('Не удалось получить файл. Сохраните MP3 на компьютер и выберите его через кнопку.', true);
-  if (!/\.(mp3|mp4|webm)$/i.test(file.name)) return setFeedback('Выберите запись MP3, MP4 или WebM.', true);
+  if (!/\.(mp3|m4a|mp4|webm)$/i.test(file.name)) return setFeedback('Выберите запись MP3, M4A, MP4 или WebM.', true);
   if (!file.size || file.size > maxVideoBytes) return setFeedback(`Выберите непустой файл размером до ${limitLabel}.`, true);
 
   choose.disabled = true;
@@ -302,7 +302,7 @@ void request('/api/meetings?config=1').then(config => {
     maxVideoBytes = config.maxVideoBytes;
     chunkBytes = config.chunkBytes;
     limitLabel = maxVideoBytes === 200 * 1024 * 1024 ? '200 МБ' : `${maxVideoBytes / 1_000_000} МБ`;
-    document.querySelector('.file-limits').textContent = `MP3, MP4 или WebM · до 10 минут · до ${limitLabel}`;
+    document.querySelector('.file-limits').textContent = `MP3, M4A, MP4 или WebM · до 10 минут · до ${limitLabel}`;
   }
 }).catch(() => {});
 void refresh();

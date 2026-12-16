@@ -22,18 +22,19 @@ function downloadedName(response, url, providerName, originalName) {
     disposition.match(/filename\s*=\s*([^;]+)/i)?.[1];
   const names = [providerName, decodedName(encoded || plain || ''),
     decodedName(url.pathname.split('/').pop() || ''), originalName];
-  let name = names.find(value => typeof value === 'string' && /\.(mp3|mp4|webm)$/i.test(value.trim()));
+  let name = names.find(value => typeof value === 'string' && /\.(mp3|m4a|mp4|webm)$/i.test(value.trim()));
   if (!name) {
     const mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     const extension = {
+      'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a',
       'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/x-mp3': 'mp3',
       'video/mp4': 'mp4', 'application/mp4': 'mp4', 'video/webm': 'webm',
     }[mime];
     if (extension) name = `Запись.${extension}`;
   }
-  if (!name) throw new VideoError('Нужна прямая ссылка на MP3, MP4 или WebM. Сервер не сообщил формат файла.');
+  if (!name) throw new VideoError('Нужна прямая ссылка на MP3, M4A, MP4 или WebM. Сервер не сообщил формат файла.');
   name = name.trim().replace(/[\\/\x00-\x1f]/g, '_').slice(-255);
-  return { name, extension: name.match(/\.(mp3|mp4|webm)$/i)[0].toLowerCase() };
+  return { name, extension: name.match(/\.(mp3|m4a|mp4|webm)$/i)[0].toLowerCase() };
 }
 
 // Ссылка «Скачать» ZvukiPro без браузерной сессии ведёт на страницу подборки.
@@ -60,7 +61,7 @@ function zvukiproFile(html, page, original) {
       if (!media) break;
       const file = validatePublicUrl(new URL(media, page).href);
       if (file.origin === original.origin && file.pathname.startsWith('/uploads/files/') &&
-          /\.(mp3|mp4|webm)$/i.test(file.pathname)) return file;
+          /\.(mp3|m4a|mp4|webm)$/i.test(file.pathname)) return file;
       break;
     }
     media = undefined;

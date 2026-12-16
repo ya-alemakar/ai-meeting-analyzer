@@ -158,3 +158,16 @@ test('Прямая ссылка на MP3 с домена VK остаётся д�
   t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'audio/mpeg' } }));
   assert.equal((await downloadCloudVideo('https://vk.ru/audio-test.mp3', 100)).extension, '.mp3');
 });
+
+test('M4A импортируется по имени файла и по MIME без расширения в ссылке', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'application/octet-stream' } }));
+  const named = await downloadCloudVideo('https://example.com/meeting.M4A', 100);
+  assert.equal(named.extension, '.m4a');
+  assert.equal(named.name, 'meeting.M4A');
+  t.mock.restoreAll();
+  for (const type of ['audio/mp4', 'audio/x-m4a', 'audio/m4a']) {
+    t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': type } }));
+    assert.equal((await downloadCloudVideo('https://example.com/download?id=42', 100)).extension, '.m4a');
+    t.mock.restoreAll();
+  }
+});

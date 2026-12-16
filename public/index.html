@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI анализатор аудио-видео файлов</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js?v=upload-20261216" defer></script>
+  <script src="/app.js?v=m4a-20261216" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -32,11 +32,11 @@
           <h2 id="upload-heading">Новый файл</h2>
           <div class="drop-zone" id="drop-zone">
             <span class="upload-mark" aria-hidden="true">↑</span>
-            <input type="file" id="video" aria-label="Выбрать запись MP3, MP4 или WebM" accept=".mp3,.mp4,.webm,audio/mpeg,audio/mp3,video/mp4,video/webm">
+            <input type="file" id="video" aria-label="Выбрать запись MP3, M4A, MP4 или WebM" accept=".mp3,.m4a,.mp4,.webm,audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,video/mp4,video/webm">
             <button type="button" id="choose" tabindex="-1" aria-hidden="true">Выбрать запись</button>
             <p>или перетащите файл сюда</p>
           </div>
-          <p class="file-limits">MP3, MP4 или WebM · до 10 минут · до 10 МБ</p>
+          <p class="file-limits">MP3, M4A, MP4 или WebM · до 10 минут · до 10 МБ</p>
           <p id="upload-status" class="feedback" role="status" hidden></p>
         </section>
         <section class="panel upload-panel" aria-labelledby="import-heading" id="cloud-panel" hidden>
@@ -44,7 +44,7 @@
           <form id="cloud-form">
             <label for="cloud-url">Ссылка на скачивание</label>
             <input id="cloud-url" type="url" required maxlength="8192" placeholder="https://example.com/recording.mp3" autocomplete="off">
-            <p class="muted">Прямая ссылка на MP3, MP4 или WebM из интернета либо ссылка Яндекс.Диска или Dropbox. До 10 минут и до 10 МБ.</p>
+            <p class="muted">Прямая ссылка на MP3, M4A, MP4 или WebM из интернета либо ссылка Яндекс.Диска или Dropbox. До 10 минут и до 10 МБ.</p>
             <button type="submit" id="cloud-submit">Импортировать запись</button>
           </form>
           <p id="cloud-status" class="feedback" role="status" hidden></p>

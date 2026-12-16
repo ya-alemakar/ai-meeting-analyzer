@@ -9,7 +9,7 @@ import { processVideo } from '../process-video.mjs';
 
 const run = promisify(execFile);
 
-test('Реальные MP3 и MP4 проходят общий обработчик, повреждённый MP3 отклоняется', async t => {
+test('Реальные MP3, M4A и MP4 проходят общий обработчик, повреждённый MP3 отклоняется', async t => {
   const temp = await mkdtemp(join(tmpdir(), 'meeting-media-test-'));
   const oldKey = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY = 'test-key';
@@ -52,8 +52,21 @@ test('Реальные MP3 и MP4 проходят общий обработчи
   assert.equal((await processVideo(video)).transcriptRu, 'Обсудили план.');
   assert.equal(transcriptions, 2);
 
+  // M4A с AAC, ALAC и обложкой должен проходить как аудио без видеодорожки.
+  for (const codec of ['aac', 'alac']) {
+    const m4a = join(temp, `meeting-${codec}.M4A`);
+    await run('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', codec, m4a], { windowsHide: true });
+    assert.equal((await processVideo(m4a)).transcriptRu, 'Обсудили план.');
+  }
+  const cover = join(temp, 'cover.jpg');
+  await run('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=size=32x32', '-frames:v', '1', cover], { windowsHide: true });
+  const covered = join(temp, 'covered.m4a');
+  await run('ffmpeg', ['-nostdin', '-v', 'error', '-i', join(temp, 'meeting-aac.M4A'), '-i', cover, '-map', '0:a', '-map', '1:v', '-c', 'copy', '-disposition:v', 'attached_pic', covered], { windowsHide: true });
+  assert.equal((await processVideo(covered)).transcriptRu, 'Обсудили план.');
+  assert.equal(transcriptions, 5);
+
   const broken = join(temp, 'broken.mp3');
   await writeFile(broken, 'This is not an MP3 file.');
   await assert.rejects(() => processVideo(broken), /Не удалось прочитать запись/);
-  assert.equal(transcriptions, 2);
+  assert.equal(transcriptions, 5);
 });

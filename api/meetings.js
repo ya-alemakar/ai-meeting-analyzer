@@ -257,9 +257,9 @@ export async function POST(request) {
   } catch {
     return json({ error: 'Не удалось прочитать имя файла.' }, 400);
   }
-  const extension = name.match(/\.(mp3|mp4|webm)$/i)?.[0].toLowerCase();
+  const extension = name.match(/\.(mp3|m4a|mp4|webm)$/i)?.[0].toLowerCase();
   if (!extension || name.length > 255 || /[\\/\x00-\x1f]/.test(name)) {
-    return json({ error: 'Выберите файл в формате MP3, MP4 или WebM.' }, 400);
+    return json({ error: 'Выберите файл в формате MP3, M4A, MP4 или WebM.' }, 400);
   }
   if (query.has('upload')) return chunkedUpload(request, query, name, extension);
   if (Number(request.headers.get('content-length')) > maxVideoBytes) {

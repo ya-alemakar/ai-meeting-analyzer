@@ -47,7 +47,7 @@ test('Загрузка 10 МБ и параллельный повторный и
   }));
   const { POST, GET, DELETE } = await import('../api/meetings.js');
   const headers = {
-    'X-Video-Name': 'test.mp3', 'X-Video-Size': '10000000',
+    'X-Video-Name': 'test.M4A', 'X-Video-Size': '10000000',
   };
   const request = (query, body, extra = {}) => POST(new Request('https://app.test/api/meetings' + query, {
     method: 'POST', headers: { ...headers, ...extra }, body,
@@ -61,7 +61,7 @@ test('Загрузка 10 МБ и параллельный повторный и
   await Promise.all(pending);
   assert.equal(processedSize, 10_000_000);
   assert.equal(calls, 1);
-  const directAudio = await (await request('', new Uint8Array([1, 2, 3]))).json();
+  const directAudio = await (await request('', new Uint8Array([1, 2, 3]), { 'X-Video-Name': 'test.mp3' })).json();
   assert.equal(directAudio.status, 'processing');
   await Promise.all(pending);
   assert.equal(calls, 2);
