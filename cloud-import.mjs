@@ -36,11 +36,57 @@ function downloadedName(response, url, providerName, originalName) {
   return { name, extension: name.match(/\.(mp3|mp4|webm)$/i)[0].toLowerCase() };
 }
 
+// Ссылка «Скачать» ZvukiPro без браузерной сессии ведёт на страницу подборки.
+// Сопоставляем точный id скачивания с ближайшим предшествующим плеером.
+function zvukiproFile(html, page, original) {
+  let media;
+  for (const tag of html.matchAll(/<(?:li|a)\b[^>]*>/gi)) {
+    const attribute = name => {
+      const value = tag[0].match(new RegExp(`\\b${name}\\s*=\\s*(["'])(.*?)\\1`, 'i'))?.[2];
+      return value?.replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
+    };
+    if (/^<li\b/i.test(tag[0])) {
+      const value = attribute('data-url');
+      if (value) media = value;
+      continue;
+    }
+    const href = attribute('href');
+    if (!href) continue;
+    let download;
+    try { download = new URL(href, page); } catch { continue; }
+    if (download.origin !== original.origin || download.pathname !== '/index.php' ||
+        download.searchParams.get('do') !== 'download') continue;
+    if (download.searchParams.get('id') === original.searchParams.get('id')) {
+      if (!media) break;
+      const file = validatePublicUrl(new URL(media, page).href);
+      if (file.origin === original.origin && file.pathname.startsWith('/uploads/files/') &&
+          /\.(mp3|mp4|webm)$/i.test(file.pathname)) return file;
+      break;
+    }
+    media = undefined;
+  }
+  throw new VideoError('На странице ZvukiPro не найдена запись для указанной ссылки «Скачать». Откройте сайт и сохраните нужный файл вручную.');
+}
+
+async function boundedPage(response) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > 1_000_000) throw new VideoError('Страница скачивания слишком большая. Используйте прямую ссылку на файл.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 export async function downloadCloudVideo(link, maxBytes) {
   const original = validateCloudUrl(link);
   let url = original;
   const originalName = decodedName(original.pathname.split('/').pop() || '');
   let providerName;
+  let resolvedPage = false;
+  const zvukiproDownload = original.hostname === 'zvukipro.com' && original.pathname === '/index.php' &&
+    original.searchParams.get('do') === 'download' && /^\d+$/.test(original.searchParams.get('id') || '');
   const signal = AbortSignal.timeout(45_000);
   try {
     if (yandexShare(original.hostname)) {
@@ -77,6 +123,12 @@ export async function downloadCloudVideo(link, maxBytes) {
           `Файл недоступен (HTTP ${response.status}). Возможно, ссылка истекла или файл удалён.`);
       }
       if (!response.body) throw new VideoError('Сайт вернул пустой файл.');
+      const contentType = response.headers.get('content-type') || '';
+      if (zvukiproDownload && !resolvedPage && url.origin === original.origin && /text\/html/i.test(contentType)) {
+        resolvedPage = true;
+        url = zvukiproFile(await boundedPage(response), url, original);
+        continue;
+      }
       if (/text\/(html|xml)|application\/(json|xhtml\+xml)/i.test(response.headers.get('content-type') || '')) {
         await response.body?.cancel();
         throw new VideoError('Сайт вернул страницу вместо записи. Скопируйте прямую ссылку на скачивание медиафайла.');

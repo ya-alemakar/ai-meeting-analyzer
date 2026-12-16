@@ -109,3 +109,37 @@ test('Страница сайта, пустой ответ и слишком б�
     t.mock.restoreAll();
   }
 });
+
+test('ZvukiPro: ссылка скачивания выбирает MP3 точного id среди нескольких плееров', async t => {
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    urls.push(String(url));
+    if (urls.length === 1) return new Response(null, { status: 302, headers: { Location: '/collection.html' } });
+    if (urls.length === 2) return new Response(`
+      <li data-url="https://zvukipro.com/uploads/files/first.mp3"></li>
+      <a href="/index.php?do=download&amp;id=74576">Скачать</a>
+      <li data-url="https://zvukipro.com/uploads/files/selected.mp3"></li>
+      <a href="/index.php?do=download&amp;id=74578">Скачать</a>
+      <li data-url="https://zvukipro.com/uploads/files/last.mp3"></li>
+      <a href="/index.php?do=download&amp;id=74579">Скачать</a>
+    `, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'audio/mpeg' } });
+  });
+  const file = await downloadCloudVideo('https://zvukipro.com/index.php?do=download&id=74578', 10_000_000);
+  assert.equal(file.name, 'selected.mp3');
+  assert.equal(urls[2], 'https://zvukipro.com/uploads/files/selected.mp3');
+});
+
+test('ZvukiPro: не подставляет чужой id, внешний сервер или внутренний адрес', async t => {
+  for (const html of [
+    '<li data-url="/uploads/files/other.mp3"></li><a href="/index.php?do=download&id=74577">Скачать</a><a href="/index.php?do=download&id=74578">Скачать</a>',
+    '<li data-url="http://127.0.0.1/a.mp3"></li><a href="/index.php?do=download&id=74578">Скачать</a>',
+    '<li data-url="https://example.com/a.mp3"></li><a href="/index.php?do=download&id=74578">Скачать</a>',
+    'x'.repeat(1_000_001),
+  ]) {
+    const stub = t.mock.method(globalThis, 'fetch', async () => new Response(html, { headers: { 'content-type': 'text/html' } }));
+    await assert.rejects(() => downloadCloudVideo('https://zvukipro.com/index.php?do=download&id=74578', 10_000_000));
+    assert.equal(stub.mock.callCount(), 1);
+    t.mock.restoreAll();
+  }
+});
