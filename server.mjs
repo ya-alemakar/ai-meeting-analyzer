@@ -137,5 +137,5 @@ const server = createServer(async (req, res) => {
 
 const port = Number(process.env.PORT || 3000);
 server.listen(port, '127.0.0.1', () => {
-  console.log(`AI анализатор аудио-видео совещаний: http://127.0.0.1:${server.address().port}`);
+  console.log(`AI анализатор аудио-видео файлов: http://127.0.0.1:${server.address().port}`);
 });

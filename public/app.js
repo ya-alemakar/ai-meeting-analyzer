@@ -292,7 +292,7 @@ document.querySelector('#cloud-form').addEventListener('submit', async event => 
   button.disabled = true;
   status.hidden = false;
   status.classList.remove('error');
-  status.textContent = 'Обрабатывается. Проверяем ссылку и скачиваем запись…';
+  status.textContent = 'Обрабатывается. Проверяем ссылку и скачиваем файл…';
   try {
     const meeting = await request('/api/meetings?import=1', {
       method: 'POST',

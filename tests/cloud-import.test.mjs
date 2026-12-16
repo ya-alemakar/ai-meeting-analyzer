@@ -58,13 +58,54 @@ test('Поток ограничен размером даже без Content-Len
 
 test('Внутренние адреса, подмена домена и небезопасные переходы запрещены', async t => {
   for (const url of [
-    'http://disk.yandex.ru/i/test', 'https://127.0.0.1/a.mp4',
-    'https://disk.yandex.ru.evil.test/a.mp4', 'https://user:pass@disk.yandex.ru/i/test',
-    'https://downloader.disk.yandex.ru/disk/private',
+    'file:///etc/passwd', 'https://127.0.0.1/a.mp4',
+    'https://localhost/a.mp4', 'https://user:pass@disk.yandex.ru/i/test',
+    'http://169.254.169.254/latest/meta-data', 'http://[::ffff:127.0.0.1]/a.mp3',
   ]) assert.throws(() => validateCloudUrl(url));
   t.mock.method(globalThis, 'fetch', async () => new Response(null, {
     status: 302, headers: { Location: 'https://127.0.0.1/private.mp4' },
   }));
   await assert.rejects(() => downloadCloudVideo('https://www.dropbox.com/s/id/test.mp4', 10));
   t.mock.restoreAll();
+});
+
+test('Прямая HTTP-ссылка и переход на другой публичный CDN', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    if (calls === 1) return new Response(null, { status: 302, headers: { Location: 'https://cdn.example.org/audio' } });
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'audio/mpeg' } });
+  });
+  const file = await downloadCloudVideo('http://media.example.com/meeting.mp3?download=1', 100);
+  assert.equal(file.name, 'meeting.mp3');
+  assert.equal(file.extension, '.mp3');
+  assert.equal(calls, 2);
+  t.mock.restoreAll();
+});
+
+test('Имя файла берётся из Content-Disposition, формат — из MIME при отсутствии расширения', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1]), {
+    headers: { 'Content-Disposition': "attachment; filename*=UTF-8''%D0%97%D0%B0%D0%BF%D0%B8%D1%81%D1%8C.MP3" },
+  }));
+  assert.equal((await downloadCloudVideo('https://media.example.org/download?id=123', 100)).name, 'Запись.MP3');
+  t.mock.restoreAll();
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1]), {
+    headers: { 'Content-Type': 'video/mp4' },
+  }));
+  const video = await downloadCloudVideo('https://cdn.example.org/download/123', 100);
+  assert.equal(video.name, 'Запись.mp4');
+  assert.equal(video.extension, '.mp4');
+  t.mock.restoreAll();
+});
+
+test('Страница сайта, пустой ответ и слишком большой Content-Length отклоняются', async t => {
+  for (const response of [
+    new Response('<html>Page</html>', { headers: { 'Content-Type': 'text/html' } }),
+    new Response(null, { status: 204 }),
+    new Response(new Uint8Array([1]), { headers: { 'Content-Length': '101' } }),
+  ]) {
+    t.mock.method(globalThis, 'fetch', async () => response);
+    await assert.rejects(() => downloadCloudVideo('https://media.example.org/file.mp3', 100));
+    t.mock.restoreAll();
+  }
 });
