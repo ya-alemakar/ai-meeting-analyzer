@@ -59,6 +59,10 @@ async function openAI(path, key, body, { json = false, signal } = {}) {
     throw new VideoError('Не удалось связаться с OpenAI. Проверьте соединение и загрузите запись снова.');
   }
   if (response.status === 401 || response.status === 403) {
+    const problem = await response.json().catch(() => null);
+    if (problem?.error?.code === 'expired_secret_key') {
+      throw new VideoError('Срок действия ключа OpenAI истёк. Обновите OPENAI_API_KEY в настройках сервера и выполните новый деплой.');
+    }
     throw new VideoError('OpenAI отклонил запрос. Проверьте ключ и доступ к модели.');
   }
   if (response.status === 429) {
