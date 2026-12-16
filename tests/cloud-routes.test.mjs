@@ -46,15 +46,8 @@ test('Загрузка 10 МБ и параллельный повторный и
     headers: { 'Content-Type': 'video/mp4' },
   }));
   const { POST, GET, DELETE } = await import('../api/meetings.js');
-  const oldPassword = process.env.MEETING_APP_PASSWORD;
-  process.env.MEETING_APP_PASSWORD = 'test-only-password';
-  t.after(() => {
-    if (oldPassword === undefined) delete process.env.MEETING_APP_PASSWORD;
-    else process.env.MEETING_APP_PASSWORD = oldPassword;
-  });
   const headers = {
-    authorization: 'Basic ' + Buffer.from('meeting:test-only-password').toString('base64'),
-    'X-Video-Name': 'test.mp4', 'X-Video-Size': '10000000',
+    'X-Video-Name': 'test.mp3', 'X-Video-Size': '10000000',
   };
   const request = (query, body, extra = {}) => POST(new Request('https://app.test/api/meetings' + query, {
     method: 'POST', headers: { ...headers, ...extra }, body,
@@ -68,35 +61,39 @@ test('Загрузка 10 МБ и параллельный повторный и
   await Promise.all(pending);
   assert.equal(processedSize, 10_000_000);
   assert.equal(calls, 1);
+  const directAudio = await (await request('', new Uint8Array([1, 2, 3]))).json();
+  assert.equal(directAudio.status, 'processing');
+  await Promise.all(pending);
+  assert.equal(calls, 2);
   assert.equal([...blobs.keys()].filter(path => path.startsWith('video-upload-parts/')).length, 0);
   assert.equal((await request('?upload=' + id)).status, 200);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   assert.equal((await request('?upload=' + randomUUID(), undefined, { 'X-Video-Size': '10000001' })).status, 400);
 
   const options = { 'Content-Type': 'application/json', 'X-Cloud-Import': '1' };
-  const body = JSON.stringify({ url: 'https://www.dropbox.com/s/id/test.mp4' });
+  const body = JSON.stringify({ url: 'https://www.dropbox.com/s/id/test.mp3' });
   const responses = await Promise.all([request('?import=1', body, options), request('?import=1', body, options)]);
   const meetings = await Promise.all(responses.map(response => response.json()));
   await Promise.all(pending);
   assert.equal(meetings[0].id, meetings[1].id);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   assert.ok(meetings.some(meeting => meeting.duplicate));
 
   const clearRequest = () => new Request('https://app.test/api/meetings', {
     method: 'DELETE', headers: { ...headers, 'X-Clear-History': '1' },
   });
   const getHistory = () => GET(new Request('https://app.test/api/meetings', { headers }));
-  assert.equal((await DELETE(new Request('https://app.test/api/meetings', { method: 'DELETE' }))).status, 401);
+  assert.equal((await DELETE(new Request('https://app.test/api/meetings', { method: 'DELETE' }))).status, 400);
   assert.equal((await DELETE(new Request('https://app.test/api/meetings', { method: 'DELETE', headers }))).status, 400);
-  assert.equal((await (await getHistory()).json()).length, 2);
-  assert.equal((await (await DELETE(clearRequest())).json()).cleared, 2);
+  assert.equal((await (await getHistory()).json()).length, 3);
+  assert.equal((await (await DELETE(clearRequest())).json()).cleared, 3);
   assert.deepEqual(await (await getHistory()).json(), []);
   assert.ok(![...blobs.keys()].some(path => /\/(pending|result)\.json$/.test(path)));
   const fresh = await (await request('?import=1', body, options)).json();
   await Promise.all(pending);
   assert.notEqual(fresh.id, meetings[0].id);
   assert.equal(fresh.duplicate, undefined);
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
 
   remoteByte = 9;
   deferProcessing = true;

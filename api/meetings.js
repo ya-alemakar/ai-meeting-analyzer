@@ -1,6 +1,6 @@
 import { del, get, list, put } from '@vercel/blob';
 import { waitUntil } from '@vercel/functions';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,18 +16,6 @@ const json = (data, status = 200, headers = {}) => Response.json(data, {
   status, headers: { 'Cache-Control': 'no-store', ...headers },
 });
 const pathFor = (kind, id) => `${prefix}${id}/${kind}.json`;
-
-function checkAccess(request) {
-  const password = process.env.MEETING_APP_PASSWORD;
-  if (!password) return json({ error: 'На сервере не задан пароль приложения.' }, 503);
-  const expected = `Basic ${Buffer.from(`meeting:${password}`).toString('base64')}`;
-  const hash = value => createHash('sha256').update(value).digest();
-  if (!timingSafeEqual(hash(request.headers.get('authorization') || ''), hash(expected))) {
-    return json({ error: 'Войдите, чтобы открыть историю.' }, 401, {
-      'WWW-Authenticate': 'Basic realm="Video Meetings", charset="UTF-8"',
-    });
-  }
-}
 
 async function save(kind, meeting) {
   await put(pathFor(kind, meeting.id), JSON.stringify(meeting), {
@@ -157,7 +145,7 @@ async function importVideo(request) {
     return json(meeting, 202);
   } catch (error) {
     return json({ error: (error instanceof VideoError ? error.message : 'Не удалось импортировать запись.') +
-      ' Можно скачать видео самостоятельно и выбрать «Выбрать видео».' }, 400);
+      ' Можно скачать запись самостоятельно и выбрать «Выбрать запись».' }, 400);
   }
 }
 
@@ -227,8 +215,6 @@ async function chunkedUpload(request, query, name, extension) {
 export async function GET(request) {
   const query = new URL(request.url).searchParams;
   if (query.has('config')) return json({ maxVideoBytes, chunkBytes, cloudImport: true });
-  const access = checkAccess(request);
-  if (access) return access;
   if (query.has('login')) return Response.redirect(new URL('/', request.url), 303);
   try {
     const id = query.get('id');
@@ -242,8 +228,6 @@ export async function GET(request) {
 }
 
 export async function DELETE(request) {
-  const access = checkAccess(request);
-  if (access) return access;
   if (request.headers.get('x-clear-history') !== '1') {
     return json({ error: 'Подтвердите очистку истории в приложении.' }, 400);
   }
@@ -264,8 +248,6 @@ export async function DELETE(request) {
 }
 
 export async function POST(request) {
-  const access = checkAccess(request);
-  if (access) return access;
   const query = new URL(request.url).searchParams;
   if (query.has('import')) return importVideo(request);
   // A cross-origin form cannot supply the required custom header.
@@ -275,18 +257,18 @@ export async function POST(request) {
   } catch {
     return json({ error: 'Не удалось прочитать имя файла.' }, 400);
   }
-  const extension = name.match(/\.(mp4|webm)$/i)?.[0].toLowerCase();
+  const extension = name.match(/\.(mp3|mp4|webm)$/i)?.[0].toLowerCase();
   if (!extension || name.length > 255 || /[\\/\x00-\x1f]/.test(name)) {
-    return json({ error: 'Выберите файл в формате MP4 или WebM.' }, 400);
+    return json({ error: 'Выберите файл в формате MP3, MP4 или WebM.' }, 400);
   }
   if (query.has('upload')) return chunkedUpload(request, query, name, extension);
   if (Number(request.headers.get('content-length')) > maxVideoBytes) {
-    return json({ error: 'Выберите непустое видео размером до 10 МБ.' }, 413);
+    return json({ error: 'Выберите непустую запись размером до 10 МБ.' }, 413);
   }
   try {
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (!bytes.length || bytes.length > maxVideoBytes) {
-      return json({ error: 'Выберите непустое видео размером до 10 МБ.' }, 413);
+      return json({ error: 'Выберите непустую запись размером до 10 МБ.' }, 413);
     }
     const meeting = { id: randomUUID(), name, createdAt: new Date().toISOString(), status: 'processing' };
     await save('pending', meeting);

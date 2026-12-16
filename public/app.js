@@ -198,14 +198,8 @@ async function refresh() {
   } catch (error) {
     if (requestId !== refreshId) return;
     historyStatus.hidden = false;
-    if (error.status === 401) {
-      const login = element('a', '', 'Войти в приложение');
-      login.href = '/api/meetings?login=1';
-      historyStatus.replaceChildren(login);
-    } else {
-      historyStatus.textContent = error.message || 'Связь с сервером потеряна. Повторяем запрос…';
-      retry = true;
-    }
+    historyStatus.textContent = error.message || 'Связь с сервером потеряна. Повторяем запрос…';
+    retry = true;
   }
   if (retry && requestId === refreshId) pollTimer = setTimeout(refresh, 1500);
 }
@@ -218,11 +212,11 @@ function setFeedback(message = '', isError = false) {
 
 async function upload(file) {
   if (!file || choose.disabled || clearing) return;
-  if (!/\.(mp4|webm)$/i.test(file.name)) return setFeedback('Выберите видео MP4 или WebM.', true);
+  if (!/\.(mp3|mp4|webm)$/i.test(file.name)) return setFeedback('Выберите запись MP3, MP4 или WebM.', true);
   if (!file.size || file.size > maxVideoBytes) return setFeedback(`Выберите непустой файл размером до ${limitLabel}.`, true);
 
   choose.disabled = true;
-  setFeedback('Загружаем видео…');
+  setFeedback('Загружаем запись…');
   try {
     const headers = { 'Content-Type': 'application/octet-stream', 'X-Video-Name': encodeURIComponent(file.name) };
     let meeting;
@@ -231,7 +225,7 @@ async function upload(file) {
       headers['X-Video-Size'] = String(file.size);
       const parts = Math.ceil(file.size / chunkBytes);
       for (let part = 0; part < parts; part++) {
-        setFeedback(`Загружаем видео… Часть ${part + 1} из ${parts}.`);
+        setFeedback(`Загружаем запись… Часть ${part + 1} из ${parts}.`);
         await request(`/api/meetings?upload=${id}&part=${part}`, {
           method: 'POST', headers, body: file.slice(part * chunkBytes, (part + 1) * chunkBytes),
         });
@@ -272,7 +266,7 @@ dropZone.addEventListener('dragleave', drag => {
 dropZone.addEventListener('drop', drag => {
   drag.preventDefault();
   dropZone.classList.remove('dragging');
-  if (drag.dataTransfer.files.length > 1) return setFeedback('Перетащите одно видео за раз.', true);
+  if (drag.dataTransfer.files.length > 1) return setFeedback('Перетащите одну запись за раз.', true);
   void upload(drag.dataTransfer.files[0]);
 });
 document.addEventListener('visibilitychange', () => {
@@ -285,7 +279,7 @@ void request('/api/meetings?config=1').then(config => {
     maxVideoBytes = config.maxVideoBytes;
     chunkBytes = config.chunkBytes;
     limitLabel = maxVideoBytes === 200 * 1024 * 1024 ? '200 МБ' : `${maxVideoBytes / 1_000_000} МБ`;
-    document.querySelector('.file-limits').textContent = `MP4 или WebM · до 10 минут · до ${limitLabel}`;
+    document.querySelector('.file-limits').textContent = `MP3, MP4 или WebM · до 10 минут · до ${limitLabel}`;
   }
 }).catch(() => {});
 void refresh();
@@ -307,12 +301,12 @@ document.querySelector('#cloud-form').addEventListener('submit', async event => 
     });
     status.textContent = meeting.duplicate ?
       'Эта запись уже есть в истории. Открываем её без повторного AI-анализа.' :
-      'Видео получено. Транскрибация и AI-анализ запущены.';
+      'Запись получена. Транскрибация и AI-анализ запущены.';
     select(meeting);
     await refresh();
   } catch (error) {
     status.classList.add('error');
-    status.textContent = error.message || 'Импорт не удался. Используйте обычную загрузку видео.';
+    status.textContent = error.message || 'Импорт не удался. Используйте обычную загрузку записи.';
   } finally {
     button.disabled = false;
   }

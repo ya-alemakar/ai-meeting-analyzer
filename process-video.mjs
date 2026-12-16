@@ -21,7 +21,7 @@ async function mediaCommand(command, args, signal) {
     if (error.code === 'EPERM' || error.code === 'EACCES') {
       throw new VideoError('Серверу не удалось запустить FFmpeg или FFprobe. Проверьте разрешения на запуск.');
     }
-    throw new VideoError('Не удалось прочитать видео или извлечь звуковую дорожку.');
+    throw new VideoError('Не удалось прочитать запись или извлечь звуковую дорожку.');
   }
 }
 
@@ -56,7 +56,7 @@ async function openAI(path, key, body, { json = false, signal } = {}) {
       signal: AbortSignal.any([AbortSignal.timeout(180_000), ...(signal ? [signal] : [])]),
     });
   } catch {
-    throw new VideoError('Не удалось связаться с OpenAI. Проверьте соединение и загрузите видео снова.');
+    throw new VideoError('Не удалось связаться с OpenAI. Проверьте соединение и загрузите запись снова.');
   }
   if (response.status === 401 || response.status === 403) {
     throw new VideoError('OpenAI отклонил запрос. Проверьте ключ и доступ к модели.');
@@ -129,11 +129,11 @@ async function summarize(key, transcript, signal) {
     if (!notes.summary.length) throw new Error('empty summary');
     return { transcriptRu: transcriptRu.trim(), notes };
   } catch {
-    throw new VideoError('Не удалось получить полный перевод и конспект. Загрузите видео снова.');
+    throw new VideoError('Не удалось получить полный перевод и конспект. Загрузите запись снова.');
   }
 }
 
-// Принимает путь к локальному файлу, в том числе предварительно скачанному из облака.
+// Принимает MP3, MP4 или WebM, в том числе предварительно скачанный из облака.
 // Вызывающий код управляет исходным файлом, а функция удаляет временное аудио.
 export async function processVideo(videoPath, {
   onTranscript = async () => {},
@@ -152,16 +152,18 @@ export async function processVideo(videoPath, {
   ], signal);
   const { format, streams = [] } = JSON.parse(stdout);
   const containers = format?.format_name?.split(',') ?? [];
-  if ((!containers.includes('mp4') && !containers.includes('webm')) ||
-      !streams.some(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic)) {
-    throw new VideoError('Выберите видео в формате MP4 или WebM.');
+  const isMp3 = containers.includes('mp3');
+  const isVideo = (containers.includes('mp4') || containers.includes('webm')) &&
+    streams.some(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
+  if (!isMp3 && !isVideo) {
+    throw new VideoError('Выберите запись в формате MP3, MP4 или WebM.');
   }
   const duration = await getDuration(format, videoPath, ffprobe, signal);
   if (!Number.isFinite(duration) || duration <= 0 || duration > 600) {
-    throw new VideoError('Длительность видео должна быть больше нуля и не превышать 10 минут.');
+    throw new VideoError('Длительность записи должна быть больше нуля и не превышать 10 минут.');
   }
   if (!streams.some(stream => stream.codec_type === 'audio')) {
-    throw new VideoError('В видео отсутствует звуковая дорожка.');
+    throw new VideoError('В записи отсутствует звуковая дорожка.');
   }
 
   const key = process.env.OPENAI_API_KEY?.trim();

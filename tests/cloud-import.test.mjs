@@ -36,6 +36,20 @@ test('Папка и превышение лимита отклоняются д�
   }
 });
 
+test('MP3 с Яндекс.Диска сохраняет имя и расширение аудиозаписи', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    if (calls === 1) return Response.json({ name: 'Совещание.MP3', type: 'file', size: 3 });
+    if (calls === 2) return Response.json({ href: 'https://downloader.disk.yandex.ru/disk/token' });
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'audio/mpeg' } });
+  });
+  const file = await downloadCloudVideo('https://disk.yandex.ru/i/example', 10_000_000);
+  assert.equal(file.name, 'Совещание.MP3');
+  assert.equal(file.extension, '.mp3');
+  t.mock.restoreAll();
+});
+
 test('Поток ограничен размером даже без Content-Length', async t => {
   t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array(11)));
   await assert.rejects(() => downloadCloudVideo('https://www.dropbox.com/s/id/test.mp4', 10), /Размер/);

@@ -38,8 +38,8 @@ export async function downloadCloudVideo(link, maxBytes) {
       const metadataResponse = await fetch(endpoint, { signal, redirect: 'error' });
       if (!metadataResponse.ok) throw new VideoError('Яндекс.Диск не разрешает открыть файл. Проверьте ссылку и общий доступ.');
       const metadata = await metadataResponse.json();
-      if (metadata.type !== 'file') throw new VideoError('Ссылка Яндекс.Диска ведёт на папку. Укажите ссылку на отдельное видео.');
-      if (metadata.size > maxBytes) throw new VideoError('Размер видео превышает 10 МБ.');
+      if (metadata.type !== 'file') throw new VideoError('Ссылка Яндекс.Диска ведёт на папку. Укажите ссылку на отдельную запись.');
+      if (metadata.size > maxBytes) throw new VideoError('Размер записи превышает 10 МБ.');
       fileName = metadata.name;
       endpoint.pathname += '/download';
       endpoint.searchParams.delete('fields');
@@ -65,24 +65,24 @@ export async function downloadCloudVideo(link, maxBytes) {
           `Файл недоступен в облаке (HTTP ${response.status}). Возможно, ссылка истекла или файл удалён.`);
       }
       const name = fileName;
-      const extension = name.match(/\.(mp4|webm)$/i)?.[0].toLowerCase();
+      const extension = name.match(/\.(mp3|mp4|webm)$/i)?.[0].toLowerCase();
       if (!extension) {
         await response.body?.cancel();
-        throw new VideoError('Ссылка должна вести на файл с расширением MP4 или WebM.');
+        throw new VideoError('Ссылка должна вести на файл с расширением MP3, MP4 или WebM.');
       }
       if (/text\/html|application\/json/i.test(response.headers.get('content-type') || '')) {
         await response.body?.cancel();
-        throw new VideoError('Облако вернуло страницу вместо видео. Откройте доступ к скачиванию файла.');
+        throw new VideoError('Облако вернуло страницу вместо записи. Откройте доступ к скачиванию файла.');
       }
       if (Number(response.headers.get('content-length')) > maxBytes) {
         await response.body?.cancel();
-        throw new VideoError(`Размер видео превышает ${Math.round(maxBytes / 1_000_000)} МБ.`);
+        throw new VideoError(`Размер записи превышает ${Math.round(maxBytes / 1_000_000)} МБ.`);
       }
       const chunks = [];
       let size = 0;
       for await (const chunk of response.body) {
         size += chunk.length;
-        if (size > maxBytes) throw new VideoError(`Размер видео превышает ${Math.round(maxBytes / 1_000_000)} МБ.`);
+        if (size > maxBytes) throw new VideoError(`Размер записи превышает ${Math.round(maxBytes / 1_000_000)} МБ.`);
         chunks.push(chunk);
       }
       if (!size) throw new VideoError('Облако вернуло пустой файл.');
@@ -91,6 +91,6 @@ export async function downloadCloudVideo(link, maxBytes) {
     throw new VideoError('Облако вернуло слишком много перенаправлений.');
   } catch (error) {
     if (error instanceof VideoError) throw error;
-    throw new VideoError('Не удалось скачать видео за 45 секунд. Проверьте ссылку и доступность облака.');
+    throw new VideoError('Не удалось скачать запись за 45 секунд. Проверьте ссылку и доступность облака.');
   }
 }
