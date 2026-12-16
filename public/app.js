@@ -23,7 +23,7 @@ let refreshId = 0;
 let detailId = 0;
 let maxVideoBytes = 10_000_000;
 let limitLabel = '10 МБ';
-let chunkBytes;
+let chunkBytes = 4_000_000;
 let clearing = false;
 
 function element(tag, className, text) {
@@ -40,8 +40,13 @@ for (const height of [6, 12, 8, 17, 25, 12, 29, 44, 27, 53, 68, 28, 50, 82, 108,
 }
 
 async function request(url, options) {
-  const response = await fetch(url, options);
-  const data = await response.json();
+  const response = await fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(60_000) });
+  const text = await response.text();
+  let data;
+  try { data = JSON.parse(text); } catch {
+    throw new Error(response.status === 413 ? 'Файл слишком большой для сервера. Обновите страницу и повторите загрузку файла до 10 МБ.' :
+      `Сервер вернул неожиданный ответ (HTTP ${response.status}). Повторите загрузку.`);
+  }
   if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status });
   return data;
 }
@@ -211,11 +216,13 @@ function setFeedback(message = '', isError = false) {
 }
 
 async function upload(file) {
-  if (!file || choose.disabled || clearing) return;
+  if (choose.disabled || clearing) return;
+  if (!file) return setFeedback('Не удалось получить файл. Сохраните MP3 на компьютер и выберите его через кнопку.', true);
   if (!/\.(mp3|mp4|webm)$/i.test(file.name)) return setFeedback('Выберите запись MP3, MP4 или WebM.', true);
   if (!file.size || file.size > maxVideoBytes) return setFeedback(`Выберите непустой файл размером до ${limitLabel}.`, true);
 
   choose.disabled = true;
+  input.disabled = true;
   setFeedback('Загружаем запись…');
   try {
     const headers = { 'Content-Type': 'application/octet-stream', 'X-Video-Name': encodeURIComponent(file.name) };
@@ -239,12 +246,14 @@ async function upload(file) {
     });
     }
     select(meeting);
-    setFeedback();
+    setFeedback('Файл загружен. Распознаём речь и готовим конспект…');
     await refresh();
   } catch (error) {
-    setFeedback(error instanceof TypeError ? 'Сервер недоступен. Попробуйте снова.' : error.message, true);
+    setFeedback(error.name === 'TimeoutError' || error.name === 'AbortError' ? 'Сервер не ответил за минуту. Попробуйте загрузить файл ещё раз.' :
+      error instanceof TypeError ? 'Связь с сервером прервалась. Проверьте интернет и повторите загрузку.' : error.message, true);
   } finally {
     choose.disabled = false;
+    input.disabled = false;
   }
 }
 
@@ -257,6 +266,7 @@ input.addEventListener('change', () => {
 for (const event of ['dragenter', 'dragover']) {
   dropZone.addEventListener(event, drag => {
     drag.preventDefault();
+    drag.dataTransfer.dropEffect = choose.disabled ? 'none' : 'copy';
     dropZone.classList.add('dragging');
   });
 }
@@ -265,10 +275,23 @@ dropZone.addEventListener('dragleave', drag => {
 });
 dropZone.addEventListener('drop', drag => {
   drag.preventDefault();
+  drag.stopPropagation();
   dropZone.classList.remove('dragging');
   if (drag.dataTransfer.files.length > 1) return setFeedback('Перетащите одну запись за раз.', true);
   void upload(drag.dataTransfer.files[0]);
 });
+// Перетаскивание в другую часть страницы также загружает файл вместо открытия его в браузере.
+document.addEventListener('dragover', drag => {
+  if ([...(drag.dataTransfer?.types || [])].includes('Files')) drag.preventDefault();
+});
+document.addEventListener('drop', drag => {
+  if (![...(drag.dataTransfer?.types || [])].includes('Files')) return;
+  drag.preventDefault();
+  dropZone.classList.remove('dragging');
+  if (drag.dataTransfer.files.length > 1) return setFeedback('Перетащите одну запись за раз.', true);
+  void upload(drag.dataTransfer.files[0]);
+});
+
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void refresh();
 });
@@ -328,6 +351,7 @@ document.querySelector('#clear-history').addEventListener('click', async () => {
   const importWasDisabled = importer.disabled;
   button.disabled = true;
   choose.disabled = true;
+  input.disabled = true;
   importer.disabled = true;
   clearTimeout(pollTimer);
   refreshId++;
@@ -356,6 +380,7 @@ document.querySelector('#clear-history').addEventListener('click', async () => {
     clearing = false;
     button.disabled = false;
     choose.disabled = uploadWasDisabled;
+    input.disabled = uploadWasDisabled;
     importer.disabled = importWasDisabled;
     void refresh();
   }

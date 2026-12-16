@@ -116,3 +116,9 @@ summary { cursor: pointer; }
 @media (max-width: 400px) {
   .notes { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Нативный выбор файла работает на всей площади области загрузки. */
+.drop-zone { position: relative; }
+.drop-zone input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 2; }
+.drop-zone:focus-within { outline: 3px solid #9173d6; outline-offset: 3px; }
+.drop-zone input:disabled { cursor: wait; }
