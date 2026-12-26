@@ -3,19 +3,24 @@ const choose = document.querySelector('#choose');
 const dropZone = document.querySelector('#drop-zone');
 const feedback = document.querySelector('#upload-status');
 const history = document.querySelector('#history');
+const historyToggle = document.querySelector('#history-toggle');
 const historyStatus = document.querySelector('#history-status');
+const clearHistoryButton = document.querySelector('#clear-history');
 const count = document.querySelector('#count');
 const result = document.querySelector('#result');
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 const statuses = { processing: 'Обрабатывается', ready: 'Готово', error: 'Ошибка' };
 const sections = {
-  summary: ['Краткое содержание', 'Основные темы не выделены.'],
-  decisions: ['Решения', 'В расшифровке нет явно принятых решений.'],
-  tasks: ['Задачи', 'В расшифровке нет явно согласованных задач.'],
-  questions: ['Открытые вопросы', 'В расшифровке нет явно открытых вопросов.'],
+  date: ['Дата', ''],
+  title: ['Название', 'Название не указано.'],
+  introduction: ['Введение', 'Общий контекст не выделен в расшифровке.'],
+  problem: ['Проблема', 'Проблемы и вопросы для обсуждения не выделены.'],
+  summary: ['Конспект', 'Основные тезисы не выделены.'],
+  conclusion: ['Заключение', 'Решения и договорённости не выделены.'],
 };
 
 let meetings = [];
+let historyOpen = false;
 let selectedId = new URLSearchParams(location.search).get('meeting');
 let displayed = '';
 let pollTimer;
@@ -65,7 +70,10 @@ function renderHistory() {
   count.textContent = meetings.length;
   count.hidden = meetings.length === 0;
   historyStatus.textContent = 'Загруженные записи появятся здесь.';
-  historyStatus.hidden = meetings.length > 0;
+  historyStatus.hidden = !historyOpen || meetings.length > 0;
+  history.hidden = !historyOpen;
+  clearHistoryButton.hidden = !historyOpen;
+  historyToggle.setAttribute('aria-expanded', String(historyOpen));
   const focusedId = history.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   const rows = meetings.map(meeting => {
     const item = element('li');
@@ -92,16 +100,177 @@ function transcript(label, text) {
   return details;
 }
 
+function reportText(meeting, content, format) {
+  const lines = [];
+  for (const [key, [label, empty]] of Object.entries(sections)) {
+    lines.push(format === 'md' ? `## ${label}` : label.toUpperCase());
+    const entries = content[key];
+    lines.push(...(entries.length ? entries.map(item => `• ${item.text}`) : [empty]));
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+function pdfEscape(value) {
+  return value.replace(/[\\()]/g, char => `\\${char}`);
+}
+
+function makePdf(pages) {
+  const encoder = new TextEncoder();
+  const chunks = [];
+  let length = 0;
+  const append = value => {
+    const bytes = typeof value === 'string' ? encoder.encode(value) : value;
+    chunks.push(bytes);
+    length += bytes.length;
+  };
+  const offsets = [0];
+  append('%PDF-1.4\n%âãÏÓ\n');
+  const object = (id, body) => { offsets[id] = length; append(`${id} 0 obj\n${body}\nendobj\n`); };
+  const pageIds = pages.map((_, index) => 4 + index * 3);
+  object(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] >>`);
+  object(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  pages.forEach((jpeg, index) => {
+    const pageId = pageIds[index];
+    const imageId = pageId + 1;
+    const contentId = pageId + 2;
+    const imageBytes = new Uint8Array(jpeg);
+    object(pageId, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im${index} ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+    offsets[imageId] = length;
+    append(`${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imageBytes.length} >>\nstream\n`);
+    append(imageBytes);
+    append('\nendstream\nendobj\n');
+    const commands = encoder.encode(`q\n595.28 0 0 841.89 0 0 cm\n/Im${index} Do\nQ`);
+    offsets[contentId] = length;
+    append(`${contentId} 0 obj\n<< /Length ${commands.length} >>\nstream\n`);
+    append(commands);
+    append('\nendstream\nendobj\n');
+  });
+  const xref = length;
+  append(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+  for (let id = 1; id < offsets.length; id++) append(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+  append(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+function downloadPdf(meeting, content) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1240;
+  canvas.height = 1754;
+  const context = canvas.getContext('2d');
+  const pages = [];
+  const margin = 96;
+  const lineHeight = 38;
+  let y;
+  function newPage() {
+    if (y !== undefined) pages.push(canvas.toDataURL('image/jpeg', 0.88).split(',')[1]);
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#221b32';
+    y = margin;
+  }
+  function drawWrapped(text, font, color = '#221b32') {
+    context.font = font;
+    context.fillStyle = color;
+    const words = String(text).split(/\s+/);
+    let line = '';
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (context.measureText(candidate).width > canvas.width - margin * 2 && line) {
+        if (y > canvas.height - margin) newPage();
+        context.fillText(line, margin, y);
+        y += lineHeight;
+        line = word;
+      } else line = candidate;
+    }
+    if (line) {
+      if (y > canvas.height - margin) newPage();
+      context.fillText(line, margin, y);
+      y += lineHeight;
+    }
+  }
+  newPage();
+  drawWrapped(meeting.name, 'bold 38px Arial');
+  y += 14;
+  for (const [key, [label, empty]] of Object.entries(sections)) {
+    if (y > canvas.height - margin - 80) newPage();
+    drawWrapped(label, 'bold 28px Arial', '#6241aa');
+    for (const item of content[key].length ? content[key] : [{ text: empty }]) {
+      drawWrapped(`• ${item.text}`, '24px Arial');
+    }
+    y += 18;
+  }
+  pages.push(canvas.toDataURL('image/jpeg', 0.88).split(',')[1]);
+  const binaryPages = pages.map(value => Uint8Array.from(atob(value), char => char.charCodeAt(0)));
+  const pdf = makePdf(binaryPages);
+  const link = element('a');
+  link.href = URL.createObjectURL(pdf);
+  link.download = `${meeting.name.replace(/\.(mp3|m4a|mp4|webm)$/i, '')}.pdf`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function downloadReport(meeting, content, format) {
+  if (format === 'pdf') {
+    downloadPdf(meeting, content);
+    return;
+  }
+  if (format === 'json') {
+    const report = Object.fromEntries(
+      Object.keys(sections).map(key => [key, content[key].map(item => item.text)])
+    );
+    const blob = new Blob([JSON.stringify(report, null, 2) + '\n'], {
+      type: 'application/json;charset=utf-8',
+    });
+    const link = element('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${meeting.name.replace(/\.(mp3|m4a|mp4|webm)$/i, '')}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    return;
+  }
+  const text = reportText(meeting, content, format);
+  if (format === 'doc') {
+    const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+    const sectionsHtml = Object.entries(sections).map(([key, [label, empty]]) => {
+      const entries = content[key].length ? content[key].map(item => `<li>${escapeHtml(item.text)}</li>`).join('') : `<li>${escapeHtml(empty)}</li>`;
+      return `<h2>${escapeHtml(label)}</h2><ul>${entries}</ul>`;
+    }).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#221b32}h1{font-size:22pt}h2{font-size:15pt;color:#6241aa;margin-top:18pt}li{margin:5pt 0;line-height:1.45}</style></head><body><h1>${escapeHtml(meeting.name)}</h1>${sectionsHtml}</body></html>`;
+    const blob = new Blob([html], { type: 'application/msword;charset=utf-8' });
+    const link = element('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${meeting.name.replace(/\.(mp3|m4a|mp4|webm)$/i, '')}.doc`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    return;
+  }
+  const rtfText = [...text].map(char => {
+    const code = char.codePointAt(0);
+    if (char === '\\' || char === '{' || char === '}') return `\\${char}`;
+    if (char === '\n') return '\\line ';
+    if (code >= 32 && code <= 126) return char;
+    const points = code > 0xffff ? [0xd800 + ((code - 0x10000) >> 10), 0xdc00 + ((code - 0x10000) & 0x3ff)] : [code];
+    return points.map(point => `\\u${point > 32767 ? point - 65536 : point}?`).join('');
+  }).join('');
+  const rtf = `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\f0\\fs22 ${rtfText}}`;
+  const type = format === 'rtf' ? 'application/rtf' : 'text/plain;charset=utf-8';
+  const blob = new Blob([format === 'rtf' ? rtf : text], { type });
+  const link = element('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${meeting.name.replace(/\.(mp3|m4a|mp4|webm)$/i, '')}.${format === 'md' ? 'md' : format === 'rtf' ? 'rtf' : 'txt'}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 function renderMeeting(meeting) {
   const value = JSON.stringify(meeting);
   if (value === displayed) return;
   displayed = value;
 
   const top = element('div', 'result-top');
-  top.append(badge(meeting.status), element('h2', '', meeting.name));
-  const info = dateFormat.format(new Date(meeting.createdAt));
-  const duration = meeting.duration && ` · ${Math.floor(meeting.duration / 60)} мин ${Math.floor(meeting.duration % 60)} с`;
-  top.append(element('p', 'muted', info + (duration || '')));
+  top.append(badge(meeting.status));
   result.replaceChildren(top);
 
   if (meeting.status !== 'ready') {
@@ -112,21 +281,40 @@ function renderMeeting(meeting) {
     result.append(message);
   }
 
+  const legacyNotes = meeting.notes || {};
+  const content = {
+    title: legacyNotes.title ? [{ text: legacyNotes.title }] : [{ text: meeting.name }],
+    introduction: legacyNotes.introduction || [],
+    problem: legacyNotes.problem || legacyNotes.questions || [],
+    summary: legacyNotes.summary || [],
+    conclusion: legacyNotes.conclusion || legacyNotes.decisions || [],
+    date: [{ text: dateFormat.format(new Date(meeting.createdAt)) }],
+  };
+  if (legacyNotes.tasks?.length) {
+    content.conclusion = [...content.conclusion, ...legacyNotes.tasks.map(item => ({
+      ...item, text: `Договорённость: ${item.text}`,
+    }))];
+  }
   if (meeting.notes) {
     const notes = element('div', 'notes');
+    let evidenceNumber = 0;
     for (const [key, [label, empty]] of Object.entries(sections)) {
-      const section = element('section', 'note-section');
+      const section = element('section', `note-section note-${key}`);
       section.append(element('h3', '', label));
-      const entries = meeting.notes[key];
-      if (entries.length === 0) {
+      const entries = content[key];
+      if (!entries.length) {
         section.append(element('p', 'muted', empty));
       } else {
         const list = element('ul');
         for (const { text, quote } of entries) {
-          const item = element('li', '', text);
-          const source = element('details', 'evidence');
-          source.append(element('summary', '', 'Фрагмент расшифровки'), element('blockquote', '', quote));
-          item.append(source);
+          const item = element('li');
+          item.append(document.createTextNode(text));
+          if (quote) {
+            evidenceNumber++;
+            const source = element('details', 'evidence');
+            source.append(element('summary', '', `[${evidenceNumber}]`), element('blockquote', '', quote));
+            item.append(' ', source);
+          }
           list.append(item);
         }
         section.append(list);
@@ -136,17 +324,54 @@ function renderMeeting(meeting) {
     result.append(notes);
   }
 
-  if (meeting.transcriptRu) {
-    const russian = transcript('Расшифровка на русском', meeting.transcriptRu);
-    russian.open = true;
-    if (meeting.transcript !== meeting.transcriptRu) {
-      russian.append(transcript('Оригинальная расшифровка', meeting.transcript));
+  if (meeting.transcriptRu && meeting.transcript && meeting.transcript !== meeting.transcriptRu) {
+    const comparison = element('section', 'transcript-comparison');
+    const details = element('details', 'transcript-details');
+    const summary = element('summary', '', 'Расшифровка и перевод');
+    details.append(summary);
+    const columns = element('div', 'transcript-columns');
+    if (meeting.transcriptSegments?.length) {
+      const headings = element('div', 'transcript-row transcript-headings');
+      headings.append(element('h4', '', 'Оригинал'), element('h4', '', 'Перевод на русский'));
+      columns.append(headings);
+      for (const segment of meeting.transcriptSegments) {
+        const row = element('div', 'transcript-row');
+        row.append(
+          element('p', 'transcript-segment', segment.original),
+          element('p', 'transcript-segment', segment.russian),
+        );
+        columns.append(row);
+      }
+    } else {
+      const originalColumn = element('article', 'transcript-column');
+      const russianColumn = element('article', 'transcript-column');
+      originalColumn.append(element('h4', '', 'Оригинал'));
+      russianColumn.append(element('h4', '', 'Перевод на русский'));
+      originalColumn.append(element('p', 'transcript-segment', meeting.transcript));
+      russianColumn.append(element('p', 'transcript-segment', meeting.transcriptRu));
+      details.append(element('p', 'transcript-legacy-note', 'Эта запись обработана до появления построчной сверки. При повторной обработке перевод будет разбит на соответствующие фрагменты.'));
+      columns.append(originalColumn, russianColumn);
     }
-    result.append(russian);
-  } else if (meeting.transcript) {
-    const original = transcript('Оригинальная расшифровка', meeting.transcript);
-    original.open = true;
-    result.append(original);
+    details.append(columns);
+    comparison.append(details);
+    result.append(comparison);
+  } else if (meeting.transcriptRu || meeting.transcript) {
+    const label = 'Расшифровка оригинала';
+    const details = transcript(label, meeting.transcriptRu || meeting.transcript);
+    details.open = true;
+    result.append(details);
+  }
+  if (meeting.notes && meeting.status === 'ready') {
+    const exports = element('nav', 'export-actions');
+    exports.setAttribute('aria-label', 'Скачать протокол');
+    exports.append(element('p', 'export-label', 'Сохранить файл в формате:'));
+    for (const [format, label] of [['txt', 'TXT'], ['rtf', 'RTF'], ['doc', 'DOC'], ['pdf', 'PDF'], ['md', 'MD'], ['json', 'JSON']]) {
+      const button = element('button', 'export-button', label);
+      button.type = 'button';
+      button.addEventListener('click', () => downloadReport(meeting, content, format));
+      exports.append(button);
+    }
+    result.append(exports);
   }
 }
 
@@ -292,17 +517,25 @@ document.addEventListener('drop', drag => {
   void upload(drag.dataTransfer.files[0]);
 });
 
+historyToggle.addEventListener('click', () => {
+  historyOpen = !historyOpen;
+  historyToggle.setAttribute('aria-expanded', String(historyOpen));
+  history.hidden = !historyOpen;
+  clearHistoryButton.hidden = !historyOpen;
+  historyStatus.hidden = !historyOpen || meetings.length > 0;
+});
+
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void refresh();
 });
 result.append(document.querySelector('#empty-result').content.cloneNode(true));
 void request('/api/meetings?config=1').then(config => {
   document.querySelector('#cloud-panel').hidden = !config.cloudImport;
+  document.querySelector('#platform-hint').hidden = !config.platformAudio;
   if (Number.isInteger(config.maxVideoBytes) && config.maxVideoBytes > 0) {
     maxVideoBytes = config.maxVideoBytes;
     chunkBytes = config.chunkBytes;
     limitLabel = maxVideoBytes === 200 * 1024 * 1024 ? '200 МБ' : `${maxVideoBytes / 1_000_000} МБ`;
-    document.querySelector('.file-limits').textContent = `MP3, M4A, MP4 или WebM · до 10 минут · до ${limitLabel}`;
   }
 }).catch(() => {});
 void refresh();
@@ -315,12 +548,17 @@ document.querySelector('#cloud-form').addEventListener('submit', async event => 
   button.disabled = true;
   status.hidden = false;
   status.classList.remove('error');
-  status.textContent = 'Обрабатывается. Проверяем ссылку и скачиваем файл…';
+  const url = document.querySelector('#cloud-url').value.trim();
+  const platform = /^https:\/\/(?:(?:www|m)\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be|rutube\.ru)\//i.test(url);
+  status.textContent = platform && /rutube\.ru$/i.test(new URL(url).hostname)
+    ? 'Загружаем видео Rutube и извлекаем звук…'
+    : platform ? 'Ищем и скачиваем аудиодорожку…' : 'Проверяем ссылку и скачиваем файл…';
   try {
     const meeting = await request('/api/meetings?import=1', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cloud-Import': '1' },
-      body: JSON.stringify({ url: document.querySelector('#cloud-url').value.trim() }),
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(195_000),
     });
     status.textContent = meeting.duplicate ?
       'Эта запись уже есть в истории. Открываем её без повторного AI-анализа.' :

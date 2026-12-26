@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI анализатор аудио-видео файлов</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/app.js?v=m4a-20261216" defer></script>
+  <link rel="stylesheet" href="/style.css?v=json-export">
+  <script src="/app.js?v=json-export" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -29,35 +29,36 @@
     <div class="workspace">
       <aside class="sidebar" aria-label="Загрузка и история встреч">
         <section class="panel upload-panel" aria-labelledby="upload-heading">
-          <h2 id="upload-heading">Новый файл</h2>
+          <h2 id="upload-heading">Вставка файла</h2>
+          <p class="upload-subtitle">Файлы длительностью до 10 мин и размером до 200 мегабайт</p>
           <div class="drop-zone" id="drop-zone">
             <span class="upload-mark" aria-hidden="true">↑</span>
             <input type="file" id="video" aria-label="Выбрать запись MP3, M4A, MP4 или WebM" accept=".mp3,.m4a,.mp4,.webm,audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,video/mp4,video/webm">
-            <button type="button" id="choose" tabindex="-1" aria-hidden="true">Выбрать запись</button>
             <p>или перетащите файл сюда</p>
           </div>
-          <p class="file-limits">MP3, M4A, MP4 или WebM · до 10 минут · до 10 МБ</p>
+          <p class="file-limits">Поддерживаются файлы форматов MP3, M4A, MP4 или WebM</p>
+          <button type="button" id="choose">Выбрать запись</button>
           <p id="upload-status" class="feedback" role="status" hidden></p>
         </section>
-        <section class="panel upload-panel" aria-labelledby="import-heading" id="cloud-panel" hidden>
-          <h2 id="import-heading">Импорт по прямой ссылке</h2>
+        <section class="panel upload-panel link-panel" aria-labelledby="import-heading" id="cloud-panel" hidden>
+          <h2 id="import-heading">Добавить ссылку</h2>
           <form id="cloud-form">
-            <label for="cloud-url">Ссылка на скачивание</label>
-            <input id="cloud-url" type="url" required maxlength="8192" placeholder="https://example.com/recording.mp3" autocomplete="off">
-            <p class="muted">Прямая ссылка на MP3, M4A, MP4 или WebM из интернета либо ссылка Яндекс.Диска или Dropbox. До 10 минут и до 10 МБ.</p>
+            <label for="cloud-url">HTTPS-ссылка на запись</label>
+            <input id="cloud-url" type="url" required maxlength="8192" placeholder="https://…" autocomplete="url" inputmode="url">
+            <p class="muted">Вставьте прямую ссылку на файл или откройте доступ к нему на Google Диске, Яндекс.Диске или Dropbox. <span id="platform-hint" hidden>Для роликов до 10 минут с YouTube загружается звук, с Rutube — видео в минимальном качестве. После извлечения звука видео удаляется.</span></p>
             <button type="submit" id="cloud-submit">Импортировать запись</button>
           </form>
           <p id="cloud-status" class="feedback" role="status" hidden></p>
         </section>
         <section class="panel history-panel" aria-labelledby="history-heading">
-          <div class="panel-heading">
-            <h2 id="history-heading">История встреч</h2>
+          <button type="button" class="panel-heading history-toggle" id="history-toggle" aria-expanded="false" aria-controls="history">
+            <span id="history-heading">История встреч</span>
             <span id="count" class="count" hidden></span>
-          </div>
+          </button>
           <button type="button" id="clear-history" class="clear-history">Очистить историю</button>
           <p id="clear-status" class="feedback" role="status" hidden></p>
           <p id="history-status" class="muted" role="status">Загружаем историю…</p>
-          <ul id="history" class="history-list"></ul>
+          <ul id="history" class="history-list" hidden></ul>
         </section>
       </aside>
 
