@@ -94,6 +94,10 @@ h1, h2, h3, p { margin: 0; }
 .note-section li + li { margin-top: 8px; }
 .evidence { margin-top: 1px; color: var(--muted); font-size: 12px; }
 summary { cursor: pointer; }
+/* Убираем системный треугольник/квадратик у фрагментов расшифровки. */
+.evidence > summary { list-style: none; }
+.evidence > summary::-webkit-details-marker { display: none; }
+.evidence > summary::marker { content: ""; }
 .evidence blockquote { margin: 5px 0; border-left: 2px solid #ccb9e8; padding-left: 8px; }
 .transcript { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .transcript > summary { font-size: 15px; font-weight: 700; color: var(--accent); }
