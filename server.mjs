@@ -174,8 +174,10 @@ const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'");
   try {
     const port = server.address().port;
-    if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) {
-      return send(res, 403, { error: 'Откройте приложение через локальный адрес, указанный при запуске.' });
+    const host = String(req.headers.host || '').toLowerCase();
+    const allowedHosts = new Set((process.env.ALLOWED_HOSTS || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean));
+    if (![ `127.0.0.1:${port}`, `localhost:${port}` ].includes(host) && !allowedHosts.has(host)) {
+      return send(res, 403, { error: 'Откройте приложение через разрешённый адрес.' });
     }
     const url = new URL(req.url, 'http://localhost');
     const path = url.pathname;
