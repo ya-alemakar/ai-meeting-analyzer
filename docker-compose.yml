@@ -8,6 +8,7 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: 3000
+      ALLOWED_HOSTS: auv.n9h.ru
       MEETING_DATA_DIR: /app/data
     ports:
       - "127.0.0.1:3101:3000"
