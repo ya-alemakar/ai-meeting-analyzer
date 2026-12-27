@@ -358,7 +358,6 @@ function renderMeeting(meeting) {
   } else if (meeting.transcriptRu || meeting.transcript) {
     const label = 'Расшифровка оригинала';
     const details = transcript(label, meeting.transcriptRu || meeting.transcript);
-    details.open = true;
     result.append(details);
   }
   if (meeting.notes && meeting.status === 'ready') {
