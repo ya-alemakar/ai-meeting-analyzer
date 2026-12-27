@@ -196,13 +196,23 @@ const server = createServer(async (req, res) => {
         return send(res, 200, { cleared });
       }
       if (req.method === 'GET' && url.searchParams.has('config')) {
-        return send(res, 200, { maxVideoBytes: MAX_VIDEO_BYTES, cloudImport: true, platformAudio: true });
+        return send(res, 200, { maxVideoBytes: MAX_VIDEO_BYTES, cloudImport: true, platformAudio: true, deleteMeeting: true });
       }
       if (req.method === 'GET') return send(res, 200, list.all());
       if (req.method === 'POST' && url.searchParams.has('import')) return await receiveLink(req, res);
       if (req.method === 'POST') return await receive(req, res);
     }
     const id = path.match(/^\/api\/meetings\/([a-f0-9-]{36})$/)?.[1];
+    if (req.method === 'DELETE' && id) {
+      if (req.headers['x-delete-meeting'] !== '1') {
+        return send(res, 400, { error: 'Подтвердите удаление встречи в приложении.' });
+      }
+      const deleted = db.prepare("DELETE FROM meetings WHERE id = ? AND status <> 'processing'").run(id).changes;
+      if (!deleted && find.get(id)) {
+        return send(res, 409, { error: 'Дождитесь завершения обработки встречи и повторите удаление.' });
+      }
+      return send(res, 200, { deleted });
+    }
     if (req.method === 'GET' && id) {
       const row = find.get(id);
       if (row) {
@@ -221,3 +231,4 @@ const port = Number(process.env.PORT || 3000);
 server.listen(port, process.env.HOST || '0.0.0.0', () => {
   console.log(`AI анализатор аудио-видео файлов: http://127.0.0.1:${server.address().port}`);
 });
+

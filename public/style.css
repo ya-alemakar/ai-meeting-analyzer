@@ -67,6 +67,9 @@ h1, h2, h3, p { margin: 0; }
 .count { min-width: 25px; min-height: 25px; border-radius: 30px; display: grid; place-items: center; background: var(--lavender); color: var(--accent); font-size: 12px; font-weight: 700; padding: 0 6px; }
 .history-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .meeting-row { display: grid; gap: 7px; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 9px; padding: 9px; background: #f7f5fa; color: inherit; }
+.meeting-history-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.meeting-delete { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #a12744; font-size: 22px; line-height: 1; }
+.meeting-delete:hover:not(:disabled) { background: #fbeef1; border-color: #efcdd5; }
 .meeting-row:hover { background: #f1ebfb; }
 .meeting-row[aria-current="true"] { background: #f1ebfb; border-color: #d5c4ee; }
 .meeting-name { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }

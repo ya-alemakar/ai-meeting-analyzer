@@ -30,6 +30,8 @@ let maxVideoBytes = 10_000_000;
 let limitLabel = '10 МБ';
 let chunkBytes = 4_000_000;
 let clearing = false;
+let canDeleteMeeting = false;
+const deletingMeetings = new Set();
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -61,7 +63,7 @@ function badge(status) {
 }
 
 function updateSelection() {
-  for (const row of history.querySelectorAll('button')) {
+  for (const row of history.querySelectorAll('.meeting-row')) {
     row.setAttribute('aria-current', String(row.dataset.id === selectedId));
   }
 }
@@ -76,7 +78,7 @@ function renderHistory() {
   historyToggle.setAttribute('aria-expanded', String(historyOpen));
   const focusedId = history.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   const rows = meetings.map(meeting => {
-    const item = element('li');
+    const item = element('li', 'meeting-history-item');
     const row = element('button', 'meeting-row');
     row.type = 'button';
     row.dataset.id = meeting.id;
@@ -87,11 +89,55 @@ function renderHistory() {
     row.append(element('span', 'meeting-name', meeting.name), meta);
     row.addEventListener('click', () => select(meeting));
     item.append(row);
+    if (canDeleteMeeting && meeting.status !== 'processing') {
+      const remove = element('button', 'meeting-delete', '×');
+      remove.type = 'button';
+      remove.disabled = deletingMeetings.has(meeting.id);
+      remove.title = 'Удалить встречу';
+      remove.setAttribute('aria-label', 'Удалить встречу «' + meeting.name + '»');
+      remove.addEventListener('click', () => void deleteMeeting(meeting, remove));
+      item.append(remove);
+    }
     return item;
   });
   history.replaceChildren(...rows);
   updateSelection();
   if (focusedId) [...history.querySelectorAll('button')].find(row => row.dataset.id === focusedId)?.focus();
+}
+
+async function deleteMeeting(meeting, button) {
+  if (clearing || deletingMeetings.has(meeting.id) ||
+      !window.confirm('Удалить встречу «' + meeting.name + '», её расшифровку и конспект?')) return;
+
+  const status = document.querySelector('#clear-status');
+  deletingMeetings.add(meeting.id);
+  button.disabled = true;
+  status.hidden = true;
+  try {
+    await request('/api/meetings/' + meeting.id, { method: 'DELETE', headers: { 'X-Delete-Meeting': '1' } });
+    refreshId++;
+    meetings = meetings.filter(item => item.id !== meeting.id);
+    if (selectedId === meeting.id) {
+      selectedId = null;
+      displayed = '';
+      detailId++;
+      const url = new URL(location.href);
+      url.searchParams.delete('meeting');
+      window.history.replaceState(null, '', url);
+      result.replaceChildren(document.querySelector('#empty-result').content.cloneNode(true));
+    }
+    renderHistory();
+    if (document.activeElement === document.body) historyToggle.focus();
+    void refresh();
+  } catch (error) {
+    status.textContent = error.message || 'Не удалось удалить встречу. Попробуйте снова.';
+    status.classList.add('error');
+    status.hidden = false;
+  } finally {
+    deletingMeetings.delete(meeting.id);
+    if (button.isConnected) button.disabled = false;
+    else if (meetings.some(item => item.id === meeting.id)) renderHistory();
+  }
 }
 
 function transcript(label, text) {
@@ -527,6 +573,8 @@ document.addEventListener('visibilitychange', () => {
 });
 result.append(document.querySelector('#empty-result').content.cloneNode(true));
 void request('/api/meetings?config=1').then(config => {
+  canDeleteMeeting = config.deleteMeeting === true;
+  if (canDeleteMeeting) renderHistory();
   document.querySelector('#cloud-panel').hidden = !config.cloudImport;
   document.querySelector('#platform-hint').hidden = !config.platformAudio;
   if (Number.isInteger(config.maxVideoBytes) && config.maxVideoBytes > 0) {
