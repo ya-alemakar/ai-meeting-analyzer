@@ -417,8 +417,6 @@ async function refresh() {
     const selected = meetings.find(meeting => meeting.id === selectedId);
     if (selected) {
       await loadMeeting(selected.id);
-    } else if (meetings.length > 0) {
-      select(meetings[0]);
     } else {
       displayed = '';
       result.replaceChildren(document.querySelector('#empty-result').content.cloneNode(true));
