@@ -6,7 +6,7 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg python3 python3-venv ca-certificates \
     && python3 -m venv /opt/media-env \
-    && /opt/media-env/bin/pip install --no-cache-dir yt-dlp \
+    && /opt/media-env/bin/pip install --no-cache-dir 'yt-dlp[default]' \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
