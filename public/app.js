@@ -5,7 +5,6 @@ const feedback = document.querySelector('#upload-status');
 const history = document.querySelector('#history');
 const historyToggle = document.querySelector('#history-toggle');
 const historyStatus = document.querySelector('#history-status');
-const clearHistoryButton = document.querySelector('#clear-history');
 const count = document.querySelector('#count');
 const result = document.querySelector('#result');
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
@@ -29,7 +28,6 @@ let detailId = 0;
 let maxVideoBytes = 10_000_000;
 let limitLabel = '10 МБ';
 let chunkBytes = 4_000_000;
-let clearing = false;
 let canDeleteMeeting = false;
 const deletingMeetings = new Set();
 
@@ -74,7 +72,6 @@ function renderHistory() {
   historyStatus.textContent = 'Загруженные записи появятся здесь.';
   historyStatus.hidden = !historyOpen || meetings.length > 0;
   history.hidden = !historyOpen;
-  clearHistoryButton.hidden = !historyOpen;
   historyToggle.setAttribute('aria-expanded', String(historyOpen));
   const focusedId = history.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   const rows = meetings.map(meeting => {
@@ -106,10 +103,10 @@ function renderHistory() {
 }
 
 async function deleteMeeting(meeting, button) {
-  if (clearing || deletingMeetings.has(meeting.id) ||
+  if (deletingMeetings.has(meeting.id) ||
       !window.confirm('Удалить встречу «' + meeting.name + '», её расшифровку и конспект?')) return;
 
-  const status = document.querySelector('#clear-status');
+  const status = document.querySelector('#history-action-status');
   deletingMeetings.add(meeting.id);
   button.disabled = true;
   status.hidden = true;
@@ -450,7 +447,6 @@ function select(meeting) {
 }
 
 async function refresh() {
-  if (clearing) return;
   clearTimeout(pollTimer);
   const requestId = ++refreshId;
   let retry = false;
@@ -484,7 +480,7 @@ function setFeedback(message = '', isError = false) {
 }
 
 async function upload(file) {
-  if (choose.disabled || clearing) return;
+  if (choose.disabled) return;
   if (!file) return setFeedback('Не удалось получить файл. Сохраните MP3 на компьютер и выберите его через кнопку.', true);
   if (!/\.(mp3|m4a|mp4|webm)$/i.test(file.name)) return setFeedback('Выберите запись MP3, M4A, MP4 или WebM.', true);
   if (!file.size || file.size > maxVideoBytes) return setFeedback(`Выберите непустой файл размером до ${limitLabel}.`, true);
@@ -564,7 +560,6 @@ historyToggle.addEventListener('click', () => {
   historyOpen = !historyOpen;
   historyToggle.setAttribute('aria-expanded', String(historyOpen));
   history.hidden = !historyOpen;
-  clearHistoryButton.hidden = !historyOpen;
   historyStatus.hidden = !historyOpen || meetings.length > 0;
 });
 
@@ -587,7 +582,6 @@ void refresh();
 
 document.querySelector('#cloud-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (clearing) return;
   const button = document.querySelector('#cloud-submit');
   const status = document.querySelector('#cloud-status');
   button.disabled = true;
@@ -615,56 +609,5 @@ document.querySelector('#cloud-form').addEventListener('submit', async event => 
     status.textContent = error.message || 'Импорт не удался. Используйте обычную загрузку записи.';
   } finally {
     button.disabled = false;
-  }
-});
-
-document.querySelector('#clear-history').addEventListener('click', async () => {
-  if (choose.disabled || document.querySelector('#cloud-submit').disabled) {
-    const status = document.querySelector('#clear-status');
-    status.hidden = false;
-    status.textContent = 'Дождитесь завершения загрузки файла или скачивания по ссылке.';
-    return;
-  }
-  if (clearing || !window.confirm('Удалить все встречи, расшифровки и конспекты из общей истории? После этого записи можно обработать заново.')) return;
-  clearing = true;
-  const button = document.querySelector('#clear-history');
-  const status = document.querySelector('#clear-status');
-  const importer = document.querySelector('#cloud-submit');
-  const uploadWasDisabled = choose.disabled;
-  const importWasDisabled = importer.disabled;
-  button.disabled = true;
-  choose.disabled = true;
-  input.disabled = true;
-  importer.disabled = true;
-  clearTimeout(pollTimer);
-  refreshId++;
-  detailId++;
-  status.hidden = false;
-  status.classList.remove('error');
-  status.textContent = 'Очищаем историю…';
-  try {
-    await request('/api/meetings', { method: 'DELETE', headers: { 'X-Clear-History': '1' } });
-    selectedId = null;
-    displayed = '';
-    meetings = [];
-    const url = new URL(location.href);
-    url.searchParams.delete('meeting');
-    window.history.replaceState(null, '', url);
-    history.replaceChildren();
-    renderHistory();
-    result.replaceChildren(document.querySelector('#empty-result').content.cloneNode(true));
-    setFeedback();
-    document.querySelector('#cloud-status').hidden = true;
-    status.textContent = 'История очищена. Можно загрузить или импортировать запись заново.';
-  } catch (error) {
-    status.classList.add('error');
-    status.textContent = error.message || 'Не удалось очистить историю. Попробуйте снова.';
-  } finally {
-    clearing = false;
-    button.disabled = false;
-    choose.disabled = uploadWasDisabled;
-    input.disabled = uploadWasDisabled;
-    importer.disabled = importWasDisabled;
-    void refresh();
   }
 });
